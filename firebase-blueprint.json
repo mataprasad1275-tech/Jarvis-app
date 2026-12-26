@@ -1,0 +1,108 @@
+{
+  "entities": {
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single conversational message between the user and Jarvis in English, Hindi, or Hinglish.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID" },
+        "sender": { "type": "string", "enum": ["user", "jarvis"], "description": "Message author" },
+        "text": { "type": "string", "description": "Message body (1..4000 chars)" },
+        "language": { "type": "string", "enum": ["auto", "en", "hi", "hinglish"], "description": "Detected or selected language" },
+        "actionBadge": { "type": "string", "description": "Optional summary badge of executed action" },
+        "offline": { "type": "boolean", "description": "Whether handled locally offline" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "sender", "text", "language", "offline", "createdAt", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Daily task managed by Jarvis.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string", "description": "Task title (1..200 chars)" },
+        "notes": { "type": "string", "description": "Optional details (<= 500 chars)" },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "completed": { "type": "boolean" },
+        "category": { "type": "string", "enum": ["PERSONAL", "WORK", "HOME", "HEALTH", "ERRANDS"] },
+        "dueLabel": { "type": "string", "description": "Optional due label (<= 60 chars)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "priority", "completed", "category", "createdAt", "updatedAt"]
+    },
+    "ReminderItem": {
+      "title": "ReminderItem",
+      "description": "Time-based reminder or alarm entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "timeLabel": { "type": "string" },
+        "triggerAtMillis": { "type": "integer" },
+        "repeatDaily": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "timeLabel", "triggerAtMillis", "repeatDaily", "active", "createdAt", "updatedAt"]
+    },
+    "ScheduleEvent": {
+      "title": "ScheduleEvent",
+      "description": "Scheduled calendar/day-plan event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "location": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "dateLabel", "startTime", "createdAt", "updatedAt"]
+    },
+    "SmartDevice": {
+      "title": "SmartDevice",
+      "description": "Connected smart home device state controlled by Jarvis.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "room": { "type": "string" },
+        "deviceType": { "type": "string", "enum": ["LIGHT", "FAN", "AC", "TV", "LOCK", "PLUG", "SPEAKER", "CAMERA"] },
+        "poweredOn": { "type": "boolean" },
+        "level": { "type": "integer" },
+        "statusText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "room", "deviceType", "poweredOn", "level", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "User-scoped Jarvis conversation history."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "User-scoped daily tasks."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ReminderItem" },
+      "description": "User-scoped reminders."
+    },
+    "/users/{userId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/ScheduleEvent" },
+      "description": "User-scoped schedule events."
+    },
+    "/users/{userId}/smartDevices/{deviceId}": {
+      "schema": { "$ref": "#/entities/SmartDevice" },
+      "description": "User-scoped smart home devices and states."
+    }
+  }
+}

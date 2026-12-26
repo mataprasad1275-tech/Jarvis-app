@@ -1,0 +1,182 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidMessage(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.sender is string && data.sender in ['user', 'jarvis'] &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 4000 &&
+        data.language is string && data.language in ['auto', 'en', 'hi', 'hinglish'] &&
+        (!('actionBadge' in data) || (data.actionBadge is string && data.actionBadge.size() <= 120)) &&
+        data.offline is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTask(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        data.priority is string && data.priority in ['LOW', 'MEDIUM', 'HIGH'] &&
+        data.completed is bool &&
+        data.category is string && data.category in ['PERSONAL', 'WORK', 'HOME', 'HEALTH', 'ERRANDS'] &&
+        (!('dueLabel' in data) || (data.dueLabel is string && data.dueLabel.size() <= 60)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReminder(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 60 &&
+        data.triggerAtMillis is int && data.triggerAtMillis > 0 &&
+        data.repeatDaily is bool &&
+        data.active is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEvent(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 40 &&
+        data.startTime is string && data.startTime.size() >= 1 && data.startTime.size() <= 20 &&
+        (!('endTime' in data) || (data.endTime is string && data.endTime.size() <= 20)) &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 120)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSmartDevice(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.room is string && data.room.size() >= 1 && data.room.size() <= 60 &&
+        data.deviceType is string && data.deviceType in ['LIGHT', 'FAN', 'AC', 'TV', 'LOCK', 'PLUG', 'SPEAKER', 'CAMERA'] &&
+        data.poweredOn is bool &&
+        data.level is int && data.level >= 0 && data.level <= 100 &&
+        (!('statusText' in data) || (data.statusText is string && data.statusText.size() <= 60)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- USER-SCOPED SUBCOLLECTIONS ---
+
+    match /users/{userId}/messages/{messageId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(messageId);
+      allow create: if isOwner(userId) &&
+        isValidId(messageId) &&
+        incoming().keys().hasAll(['userId', 'sender', 'text', 'language', 'offline', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'sender', 'text', 'language', 'actionBadge', 'offline', 'createdAt', 'updatedAt']) &&
+        isValidMessage(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(messageId) &&
+        isValidMessage(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['text', 'actionBadge', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(messageId);
+    }
+
+    match /users/{userId}/tasks/{taskId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(taskId);
+      allow create: if isOwner(userId) &&
+        isValidId(taskId) &&
+        incoming().keys().hasAll(['userId', 'title', 'priority', 'completed', 'category', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'title', 'notes', 'priority', 'completed', 'category', 'dueLabel', 'createdAt', 'updatedAt']) &&
+        isValidTask(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(taskId) &&
+        isValidTask(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'priority', 'completed', 'category', 'dueLabel', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(taskId);
+    }
+
+    match /users/{userId}/reminders/{reminderId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(reminderId);
+      allow create: if isOwner(userId) &&
+        isValidId(reminderId) &&
+        incoming().keys().hasAll(['userId', 'title', 'timeLabel', 'triggerAtMillis', 'repeatDaily', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'title', 'timeLabel', 'triggerAtMillis', 'repeatDaily', 'active', 'createdAt', 'updatedAt']) &&
+        isValidReminder(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(reminderId) &&
+        isValidReminder(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'timeLabel', 'triggerAtMillis', 'repeatDaily', 'active', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(reminderId);
+    }
+
+    match /users/{userId}/events/{eventId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(eventId);
+      allow create: if isOwner(userId) &&
+        isValidId(eventId) &&
+        incoming().keys().hasAll(['userId', 'title', 'dateLabel', 'startTime', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'title', 'dateLabel', 'startTime', 'endTime', 'location', 'createdAt', 'updatedAt']) &&
+        isValidEvent(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(eventId) &&
+        isValidEvent(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dateLabel', 'startTime', 'endTime', 'location', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(eventId);
+    }
+
+    match /users/{userId}/smartDevices/{deviceId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(deviceId);
+      allow create: if isOwner(userId) &&
+        isValidId(deviceId) &&
+        incoming().keys().hasAll(['userId', 'name', 'room', 'deviceType', 'poweredOn', 'level', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'room', 'deviceType', 'poweredOn', 'level', 'statusText', 'createdAt', 'updatedAt']) &&
+        isValidSmartDevice(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(deviceId) &&
+        isValidSmartDevice(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'room', 'deviceType', 'poweredOn', 'level', 'statusText', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(deviceId);
+    }
+  }
+}

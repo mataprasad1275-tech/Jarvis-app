@@ -1,0 +1,6 @@
+{
+  "name": "Jarvis",
+  "description": "Multilingual AI personal assistant with voice recognition, smart home control, scheduling, reminders, daily tasks, and offline commands in Hindi, English, and Hinglish.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
